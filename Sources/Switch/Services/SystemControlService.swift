@@ -680,8 +680,7 @@ public final class SystemControlService: @unchecked Sendable {
                 hideOnDesktop = false
             }
         } else {
-            let val = Shell.run("defaults read NSGlobalDomain _HIHideMenuBar 2>/dev/null")
-            hideOnDesktop = (val == "1" || val.lowercased() == "true")
+            hideOnDesktop = false
         }
         
         let visibleInFullscreen: Bool
@@ -694,8 +693,7 @@ public final class SystemControlService: @unchecked Sendable {
                 visibleInFullscreen = false
             }
         } else {
-            let val = Shell.run("defaults read NSGlobalDomain AppleMenuBarVisibleInFullscreen 2>/dev/null")
-            visibleInFullscreen = (val == "1" || val.lowercased() == "true")
+            visibleInFullscreen = false
         }
         
         switch (hideOnDesktop, visibleInFullscreen) {

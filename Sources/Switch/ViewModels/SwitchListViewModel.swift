@@ -72,11 +72,11 @@ public final class SwitchListViewModel: ObservableObject {
     }
     
     private var cancellables = Set<AnyCancellable>()
+    private var isRefreshingTaskRunning = false
     
     public init() {
         setupSwitches()
-        refreshAll()
-        startPeriodicRefresh()
+        refreshAll(silently: true)
         
         NotificationCenter.default.publisher(for: .settingsDidChange)
             .receive(on: RunLoop.main)
@@ -755,11 +755,17 @@ public final class SwitchListViewModel: ObservableObject {
     }
     
     public func refreshAll(silently: Bool = false) {
+        guard !isRefreshingTaskRunning else { return }
+        isRefreshingTaskRunning = true
         if !silently {
             isRefreshing = true
         }
         
         Task { [weak self] in
+            defer {
+                self?.isRefreshingTaskRunning = false
+                self?.isRefreshing = false
+            }
             guard let self = self else { return }
             
             let currentItems = self.switches

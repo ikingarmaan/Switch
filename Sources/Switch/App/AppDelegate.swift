@@ -327,6 +327,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         popover.animates = true
         popover.contentSize = NSSize(width: 345, height: 760)
         popover.contentViewController = NSHostingController(rootView: SwitchListView())
+        popover.delegate = self
+    }
+    
+    // MARK: - NSPopoverDelegate
+    
+    public func popoverDidShow(_ notification: Notification) {
+        NotificationCenter.default.post(name: .switchPopoverDidOpen, object: nil)
+    }
+    
+    public func popoverDidClose(_ notification: Notification) {
+        NotificationCenter.default.post(name: .switchPopoverDidClose, object: nil)
     }
     
     @objc private func statusBarButtonClicked(_ sender: NSStatusBarButton) {

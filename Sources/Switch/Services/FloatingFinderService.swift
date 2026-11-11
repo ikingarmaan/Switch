@@ -42,17 +42,6 @@ public final class FloatingFinderPanel: NSPanel, NSWindowDelegate {
     public override var canBecomeMain: Bool { true }
     public override var acceptsFirstResponder: Bool { true }
     
-    public override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    FloatingFinderViewModel.shared.loadCurrentDirectory(addToHistory: false)
-                }
-            }
-        }
-        super.sendEvent(event)
-    }
-    
     public override func keyDown(with event: NSEvent) {
         // Command+M minimizes window to Dock
         if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "m" {

@@ -30,6 +30,45 @@ public enum FloatingFinderSortOption: String, CaseIterable, Identifiable, Sendab
     public var id: String { rawValue }
 }
 
+// MARK: - Thread-Safe Icon Cache
+
+private final class FloatingFinderIconCache: @unchecked Sendable {
+    static let shared = FloatingFinderIconCache()
+    private var cache: [String: NSImage] = [:]
+    private let lock = NSLock()
+    
+    func icon(for url: URL, isDirectory: Bool) -> NSImage {
+        if isDirectory {
+            lock.lock()
+            defer { lock.unlock() }
+            if let cached = cache["__folder__"] {
+                return cached
+            }
+            let icon = NSWorkspace.shared.icon(forFile: url.path)
+            cache["__folder__"] = icon
+            return icon
+        }
+        
+        let ext = url.pathExtension.lowercased()
+        let cacheKey = ext.isEmpty ? url.lastPathComponent.lowercased() : ext
+        
+        lock.lock()
+        if let cached = cache[cacheKey] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+        
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        lock.lock()
+        if cache.count < 300 {
+            cache[cacheKey] = icon
+        }
+        lock.unlock()
+        return icon
+    }
+}
+
 // MARK: - View Model
 
 @MainActor
@@ -69,6 +108,8 @@ public final class FloatingFinderViewModel: ObservableObject {
     private var lastFinderPathChecked: String = ""
     private var knownItemIds: Set<String> = []
     private var isNavigatingFolder: Bool = false
+    private var loadDirectoryGeneration: Int = 0
+    private var lastObservedModDate: Date?
     
     private lazy var byteFormatter: ByteCountFormatter = {
         let f = ByteCountFormatter()
@@ -237,99 +278,129 @@ public final class FloatingFinderViewModel: ObservableObject {
     
     public func loadCurrentDirectory(addToHistory: Bool = true) {
         let target = currentURL
+        loadDirectoryGeneration += 1
+        let currentGen = loadDirectoryGeneration
         
         let keys: [URLResourceKey] = [
             .isDirectoryKey,
             .fileSizeKey,
             .contentModificationDateKey,
-            .isHiddenKey,
-            .effectiveIconKey
+            .isHiddenKey
         ]
         
-        do {
-            let fileURLs = try FileManager.default.contentsOfDirectory(
-                at: target,
-                includingPropertiesForKeys: keys,
-                options: showHidden ? [] : [.skipsHiddenFiles]
-            )
+        let showHidden = self.showHidden
+        let isNavigating = self.isNavigatingFolder
+        self.isNavigatingFolder = false
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let byteFmt = ByteCountFormatter()
+            byteFmt.countStyle = .file
+            byteFmt.allowedUnits = [.useAll]
             
-            var loaded: [FloatingFinderItem] = []
+            let dateFmt = DateFormatter()
+            dateFmt.dateStyle = .short
+            dateFmt.timeStyle = .short
+            dateFmt.doesRelativeDateFormatting = true
             
-            for u in fileURLs {
-                let name = u.lastPathComponent
-                guard !name.isEmpty else { continue }
-                if !showHidden && (name.hasPrefix(".") || name == ".DS_Store") {
-                    continue
-                }
+            do {
+                let fileURLs = try FileManager.default.contentsOfDirectory(
+                    at: target,
+                    includingPropertiesForKeys: keys,
+                    options: showHidden ? [] : [.skipsHiddenFiles]
+                )
                 
-                let rv = try? u.resourceValues(forKeys: Set(keys))
-                let isDir = rv?.isDirectory ?? false
-                let size = Int64(rv?.fileSize ?? 0)
-                let date = rv?.contentModificationDate
-                let isHidden = rv?.isHidden ?? false
-                let icon = NSWorkspace.shared.icon(forFile: u.path)
+                var loaded: [FloatingFinderItem] = []
+                loaded.reserveCapacity(fileURLs.count)
                 
-                let sizeFormatted = isDir ? "Folder" : byteFormatter.string(fromByteCount: size)
-                let dateFormatted = date != nil ? dateFormatter.string(from: date!) : "--"
-                
-                loaded.append(FloatingFinderItem(
-                    url: u,
-                    name: name,
-                    isDirectory: isDir,
-                    size: size,
-                    formattedSize: sizeFormatted,
-                    modifiedDate: date,
-                    formattedDate: dateFormatted,
-                    isHidden: isHidden,
-                    icon: icon
-                ))
-            }
-            
-            let isNavigating = self.isNavigatingFolder
-            self.isNavigatingFolder = false
-            
-            loaded.sort(by: { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending })
-            if self.items != loaded {
-                self.items = loaded
-            }
-            if let sel = self.selectedItemId, !loaded.contains(where: { $0.id == sel }) {
-                self.selectedItemId = nil
-            }
-            
-            // Auto-detect and scroll down to newly added file or photo
-            if !isNavigating && !knownItemIds.isEmpty && autoScrollToNewFiles {
-                let newItems = loaded.filter { !knownItemIds.contains($0.id) }
-                if !newItems.isEmpty {
-                    let target = newItems.max(by: { ($0.modifiedDate ?? .distantPast) < ($1.modifiedDate ?? .distantPast) }) ?? newItems.first!
-                    
-                    if !self.searchQuery.isEmpty && !target.name.lowercased().contains(self.searchQuery.lowercased()) {
-                        self.searchQuery = ""
+                for u in fileURLs {
+                    let name = u.lastPathComponent
+                    guard !name.isEmpty else { continue }
+                    if !showHidden && (name.hasPrefix(".") || name == ".DS_Store") {
+                        continue
                     }
                     
-                    self.selectedItemId = target.id
-                    self.scrollToItemId = target.id
-                    self.scrollTriggerToken = UUID()
+                    let rv = try? u.resourceValues(forKeys: Set(keys))
+                    let isDir = rv?.isDirectory ?? false
+                    let size = Int64(rv?.fileSize ?? 0)
+                    let date = rv?.contentModificationDate
+                    let isHidden = rv?.isHidden ?? false
+                    let icon = FloatingFinderIconCache.shared.icon(for: u, isDirectory: isDir)
                     
-                    let newIds = Set(newItems.map { $0.id })
-                    self.recentNewItemIds.formUnion(newIds)
+                    let sizeFormatted = isDir ? "Folder" : byteFmt.string(fromByteCount: size)
+                    let dateFormatted = date != nil ? dateFmt.string(from: date!) : "--"
                     
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
-                        MainActor.assumeIsolated {
-                            withAnimation {
-                                self?.recentNewItemIds.subtract(newIds)
-                            }
+                    loaded.append(FloatingFinderItem(
+                        url: u,
+                        name: name,
+                        isDirectory: isDir,
+                        size: size,
+                        formattedSize: sizeFormatted,
+                        modifiedDate: date,
+                        formattedDate: dateFormatted,
+                        isHidden: isHidden,
+                        icon: icon
+                    ))
+                }
+                
+                loaded.sort(by: { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending })
+                
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard self.loadDirectoryGeneration == currentGen else { return }
+                        self.applyLoadedItems(loaded, isNavigating: isNavigating)
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard self.loadDirectoryGeneration == currentGen else { return }
+                        if !self.items.isEmpty {
+                            self.items = []
+                        }
+                        self.statusMessage = "Cannot open folder: \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+    
+    private func applyLoadedItems(_ loaded: [FloatingFinderItem], isNavigating: Bool) {
+        if self.items != loaded {
+            self.items = loaded
+        }
+        if let sel = self.selectedItemId, !loaded.contains(where: { $0.id == sel }) {
+            self.selectedItemId = nil
+        }
+        
+        // Auto-detect and scroll down to newly added file or photo
+        if !isNavigating && !knownItemIds.isEmpty && autoScrollToNewFiles {
+            let newItems = loaded.filter { !knownItemIds.contains($0.id) }
+            if !newItems.isEmpty {
+                let target = newItems.max(by: { ($0.modifiedDate ?? .distantPast) < ($1.modifiedDate ?? .distantPast) }) ?? newItems.first!
+                
+                if !self.searchQuery.isEmpty && !target.name.lowercased().contains(self.searchQuery.lowercased()) {
+                    self.searchQuery = ""
+                }
+                
+                self.selectedItemId = target.id
+                self.scrollToItemId = target.id
+                self.scrollTriggerToken = UUID()
+                
+                let newIds = Set(newItems.map { $0.id })
+                self.recentNewItemIds.formUnion(newIds)
+                
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                    MainActor.assumeIsolated {
+                        withAnimation {
+                            self?.recentNewItemIds.subtract(newIds)
                         }
                     }
                 }
             }
-            
-            knownItemIds = Set(loaded.map { $0.id })
-        } catch {
-            if !self.items.isEmpty {
-                self.items = []
-            }
-            self.statusMessage = "Cannot open folder: \(error.localizedDescription)"
         }
+        
+        knownItemIds = Set(loaded.map { $0.id })
     }
     
     // MARK: - Live Directory Monitoring
@@ -390,15 +461,30 @@ public final class FloatingFinderViewModel: ObservableObject {
             self.directorySource = source
         }
         
-        // Lightweight polling fallback (every 1.0s) for remote / iCloud / virtual drives
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        // Lightweight polling fallback (every 3.0s, only reloading if folder mod date changed)
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self = self else { return }
-                self.loadCurrentDirectory(addToHistory: false)
+                self.checkDirectoryChangedAndReload()
                 if self.autoSyncWithFinder {
                     self.checkAndAutoSyncFinder()
                 }
             }
+        }
+    }
+    
+    private func checkDirectoryChangedAndReload() {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: currentURL.path),
+              let modDate = attrs[.modificationDate] as? Date else {
+            return
+        }
+        if lastObservedModDate == nil {
+            lastObservedModDate = modDate
+            return
+        }
+        if lastObservedModDate != modDate {
+            lastObservedModDate = modDate
+            loadCurrentDirectory(addToHistory: false)
         }
     }
     
@@ -432,6 +518,7 @@ public final class FloatingFinderViewModel: ObservableObject {
     
     public func checkAndAutoSyncFinder() {
         guard !isSyncing else { return }
+        isSyncing = true
         let script = """
         tell application "Finder"
             if (count of Finder windows) > 0 then
@@ -442,10 +529,14 @@ public final class FloatingFinderViewModel: ObservableObject {
         end tell
         """
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            var error: NSDictionary?
-            if let appleScript = NSAppleScript(source: script) {
-                let output = appleScript.executeAndReturnError(&error)
-                let path = (output.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            defer {
+                DispatchQueue.main.async {
+                    self?.isSyncing = false
+                }
+            }
+            let (output, success) = Shell.runAppleScript(script, timeout: 2.0)
+            if success && !output.isEmpty {
+                let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !path.isEmpty && FileManager.default.fileExists(atPath: path) {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
@@ -464,6 +555,7 @@ public final class FloatingFinderViewModel: ObservableObject {
     // MARK: - Finder Native Interop
     
     public func syncWithNativeFinder() {
+        guard !isSyncing else { return }
         isSyncing = true
         let script = """
         tell application "Finder"
@@ -476,11 +568,15 @@ public final class FloatingFinderViewModel: ObservableObject {
         """
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var error: NSDictionary?
+            defer {
+                DispatchQueue.main.async {
+                    self?.isSyncing = false
+                }
+            }
+            let (output, success) = Shell.runAppleScript(script, timeout: 2.0)
             var resolvedURL: URL?
-            if let appleScript = NSAppleScript(source: script) {
-                let output = appleScript.executeAndReturnError(&error)
-                let path = (output.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if success && !output.isEmpty {
+                let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !path.isEmpty && FileManager.default.fileExists(atPath: path) {
                     resolvedURL = URL(fileURLWithPath: path)
                 }
