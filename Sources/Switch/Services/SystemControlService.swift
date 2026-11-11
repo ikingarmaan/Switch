@@ -279,7 +279,8 @@ public final class SystemControlService: @unchecked Sendable {
             return (KeyboardLockService.shared.isLocked, nil)
             
         case .cameraPreview:
-            return (CameraPreviewService.shared.isRunning, nil)
+            let cp = CameraPreviewService.shared
+            return (cp.isRunning, cp.statusSubtitle)
             
         case .timer:
             let s = CountdownTimerService.shared

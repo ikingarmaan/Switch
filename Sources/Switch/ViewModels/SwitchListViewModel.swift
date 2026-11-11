@@ -106,6 +106,7 @@ public final class SwitchListViewModel: ObservableObject {
                 else { return }
                 self.switches[index].isOn = isRunning
                 self.switches[index].isLoading = false
+                self.switches[index].subtitle = CameraPreviewService.shared.statusSubtitle
             }
             .store(in: &cancellables)
             
@@ -406,6 +407,7 @@ public final class SwitchListViewModel: ObservableObject {
                 let isRunning = notif.object as? Bool ?? scroll.isActive
                 self.switches[index].isOn = isRunning
                 self.switches[index].isLoading = false
+                self.switches[index].subtitle = CameraPreviewService.shared.statusSubtitle
                 self.switches[index].subtitle = scroll.statusSubtitle
             }
             .store(in: &cancellables)

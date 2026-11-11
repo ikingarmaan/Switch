@@ -76,7 +76,99 @@ public struct SwitchRowView: View {
     
     @ViewBuilder
     private var rowDetailContent: some View {
-        if item.type == .timer {
+        if item.type == .cameraPreview {
+            let cp = CameraPreviewService.shared
+            HStack(spacing: 4) {
+                Menu {
+                    Button(action: {
+                        cp.setEnabled(!cp.isRunning)
+                    }) {
+                        HStack {
+                            Text(cp.isRunning ? "Stop Camera Preview" : "Start Camera Preview")
+                            Image(systemName: cp.isRunning ? "camera.fill" : "camera")
+                        }
+                    }
+                    
+                    if cp.isRunning {
+                        Divider()
+                        
+                        Button(action: {
+                            cp.takePhoto()
+                        }) {
+                            HStack {
+                                Text("📸 Take Photo (Save to Desktop)")
+                                Image(systemName: "camera.shutter.button.fill")
+                            }
+                        }
+                        
+                        Button(action: {
+                            cp.toggleRecording()
+                        }) {
+                            HStack {
+                                Text(cp.isRecordingVideo ? "⏹️ Stop Recording Video" : "🎥 Record Video (Save to Desktop)")
+                                Image(systemName: cp.isRecordingVideo ? "stop.fill" : "record.circle.fill")
+                            }
+                        }
+                        
+                        Divider()
+                        
+                        Button(action: {
+                            cp.toggleFullScreen()
+                        }) {
+                            HStack {
+                                Text(cp.isFullScreen ? "Exit Full Screen" : "Enter Full Screen")
+                                Image(systemName: cp.isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            }
+                        }
+                        
+                        Button(action: {
+                            cp.isMirrored.toggle()
+                        }) {
+                            HStack {
+                                Text(cp.isMirrored ? "Disable Mirroring" : "Enable Mirroring")
+                                Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right.fill")
+                            }
+                        }
+                    }
+                    
+                    Divider()
+                    
+                    Button(action: {
+                        cp.openDesktopFolder()
+                    }) {
+                        HStack {
+                            Text("Open Desktop Folder")
+                            Image(systemName: "folder")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(item.subtitle ?? cp.statusSubtitle)
+                            .font(.system(size: 12, weight: item.isOn ? .bold : .medium, design: .rounded))
+                            .foregroundColor(item.isOn ? (cp.isRecordingVideo ? .red : Color(red: 0.16, green: 0.82, blue: 0.54)) : Color.gray.opacity(0.85))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8))
+                            .foregroundColor(Color.gray.opacity(0.6))
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .contextMenu {
+                Button(action: { cp.takePhoto() }) {
+                    Text("Take Photo")
+                    Image(systemName: "camera.fill")
+                }
+                Button(action: { cp.toggleRecording() }) {
+                    Text(cp.isRecordingVideo ? "Stop Recording" : "Record Video")
+                    Image(systemName: "record.circle.fill")
+                }
+                Button(action: { cp.toggleFullScreen() }) {
+                    Text(cp.isFullScreen ? "Exit Full Screen" : "Full Screen")
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+            }
+        } else if item.type == .timer {
             Menu {
                         ForEach(CountdownTimerService.shared.presets, id: \.seconds) { preset in
                             Button(action: {
