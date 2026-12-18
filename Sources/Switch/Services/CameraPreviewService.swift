@@ -303,7 +303,7 @@ public final class CameraPreviewService: NSObject, ObservableObject, @unchecked 
         DispatchQueue.main.async {
             self.isRecordingVideo = false
             self.stopRecordingTimer()
-            if error == nil || ((error as? NSError)?.code ?? -1) == 0 {
+            if error == nil || (error as NSError?)?.code == 0 {
                 self.lastSavedURL = outputFileURL
                 self.showToast("🎥 Video saved to Desktop")
                 NSSound(named: "Glass")?.play()

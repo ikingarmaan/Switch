@@ -58,6 +58,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         _ = UltraPowerSaveService.shared
         _ = TextGrabberService.shared
         _ = FloatingFinderService.shared
+        _ = GlanceFaceIDService.shared
         _ = GlobalHotkeyService.shared
         GlobalHotkeyService.shared.registerGlobalHotkey()
         
