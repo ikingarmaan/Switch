@@ -84,7 +84,7 @@ cat << 'EOF' > "$CONTENTS_DIR/Info.plist"
     <key>NSAppleEventsUsageDescription</key>
     <string>Switch requires permission to control System Events to automatically hide and show the menu bar.</string>
     <key>NSCameraUsageDescription</key>
-    <string>Switch requires camera access for Face ID Unlock (Glance), Loom screen recordings, and camera preview.</string>
+    <string>Switch requires camera access for Loom screen recordings and camera preview.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Switch requires audio access to provide system volume boost.</string>
     <key>NSMicrophoneUsageDescription</key>
