@@ -2944,6 +2944,221 @@ public struct SwitchRowView: View {
                             }
                         }
                     }
+                } else if item.type == .capRecorder {
+                    let cap = CapRecorderService.shared
+                    HStack(spacing: 6) {
+                        if cap.isRecording {
+                            Button(action: {
+                                cap.stopRecording(discard: false)
+                            }) {
+                                Image(systemName: "stop.circle.fill")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundColor(.red)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Stop Recording & Open Cap Studio")
+                        } else if !cap.recentProjects.isEmpty {
+                            Button(action: {
+                                cap.openStudioEditor(for: nil)
+                            }) {
+                                Image(systemName: "sparkles.tv")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(.cyan)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Open Last Recording in Cap Studio Editor")
+                        }
+                        
+                        Menu {
+                            if cap.isRecording {
+                                Button(action: {
+                                    cap.stopRecording(discard: false)
+                                }) {
+                                    HStack {
+                                        Text("■ Stop & Open in Cap Studio")
+                                        Image(systemName: "stop.fill")
+                                    }
+                                }
+                                
+                                Button(action: {
+                                    cap.addManualZoomCue()
+                                }) {
+                                    HStack {
+                                        Text("🔍 Add Manual Zoom Cue (⌘⌥Z)")
+                                        Image(systemName: "plus.magnifyingglass")
+                                    }
+                                }
+                                
+                                Button(action: {
+                                    if cap.isPaused {
+                                        cap.resumeRecording()
+                                    } else {
+                                        cap.pauseRecording()
+                                    }
+                                }) {
+                                    HStack {
+                                        Text(cap.isPaused ? "Resume Recording" : "Pause Recording")
+                                        Image(systemName: cap.isPaused ? "play.fill" : "pause.fill")
+                                    }
+                                }
+                                
+                                Button(action: {
+                                    cap.stopRecording(discard: true)
+                                }) {
+                                    HStack {
+                                        Text("Discard Take")
+                                        Image(systemName: "trash.fill")
+                                    }
+                                }
+                                
+                                Divider()
+                            } else {
+                                Button(action: {
+                                    cap.startRecordingSequence()
+                                }) {
+                                    HStack {
+                                        Text("● Start Screen Recording (\(cap.captureMode.title))")
+                                        Image(systemName: "record.circle.fill")
+                                    }
+                                }
+                                
+                                Button(action: {
+                                    cap.setEnabled(!cap.isToolbarVisible)
+                                }) {
+                                    HStack {
+                                        Text(cap.isToolbarVisible ? "Hide Floating Cap Toolbar" : "Show Floating Cap Toolbar")
+                                        Image(systemName: "dock.rectangle")
+                                    }
+                                }
+                                
+                                if !cap.recentProjects.isEmpty {
+                                    Button(action: {
+                                        cap.openStudioEditor(for: nil)
+                                    }) {
+                                        HStack {
+                                            Text("✨ Open Last Recording in Cap Studio...")
+                                            Image(systemName: "sparkles.tv")
+                                        }
+                                    }
+                                }
+                                
+                                Divider()
+                                
+                                Section("Capture Mode") {
+                                    ForEach(CapCaptureMode.allCases) { mode in
+                                        Button(action: {
+                                            cap.captureMode = mode
+                                            if mode == .area {
+                                                cap.beginAreaSelectionAndStart(autoStartRecording: false)
+                                            } else if mode == .window {
+                                                cap.refreshAvailableSources()
+                                            }
+                                        }) {
+                                            HStack {
+                                                Text(mode.title)
+                                                if cap.captureMode == mode {
+                                                    Image(systemName: "checkmark")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                
+                                Section("Studio Features") {
+                                    Button(action: { cap.autoZoomEnabled.toggle() }) {
+                                        HStack {
+                                            Text("Auto-Zoom to Cursor")
+                                            if cap.autoZoomEnabled { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                    Button(action: { cap.hideOSCursorForCapStyle.toggle() }) {
+                                        HStack {
+                                            Text("Cap Smooth Vector Cursor & Ripples")
+                                            if cap.hideOSCursorForCapStyle { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                    Button(action: { cap.captureSystemAudio.toggle() }) {
+                                        HStack {
+                                            Text("Capture System Audio")
+                                            if cap.captureSystemAudio { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                    Button(action: { cap.captureMicrophone.toggle() }) {
+                                        HStack {
+                                            Text("Capture Microphone")
+                                            if cap.captureMicrophone { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                    Button(action: { cap.captureWebcamPIP.toggle() }) {
+                                        HStack {
+                                            Text("Webcam PIP Bubble")
+                                            if cap.captureWebcamPIP { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                }
+                                
+                                Section("Frame Rate & Countdown") {
+                                    Button(action: { cap.frameRate = (cap.frameRate == 60 ? 30 : 60) }) {
+                                        Text("FPS: \(cap.frameRate) FPS (Tap to toggle)")
+                                    }
+                                    Button(action: { cap.countdownSeconds = (cap.countdownSeconds == 3 ? 0 : 3) }) {
+                                        Text("Countdown: \(cap.countdownSeconds == 0 ? "Instant (0s)" : "\(cap.countdownSeconds)s")")
+                                    }
+                                }
+                            }
+                            
+                            Divider()
+                            
+                            Button(action: {
+                                cap.openRecordingsFolder()
+                            }) {
+                                HStack {
+                                    Text("Open ~/Movies/Cap Studio Folder")
+                                    Image(systemName: "folder")
+                                }
+                            }
+                            
+                            if !cap.hasScreenPermission {
+                                Button(action: {
+                                    cap.refreshPermissions(promptIfMissing: true)
+                                }) {
+                                    HStack {
+                                        Text("Grant Screen Recording Permission...")
+                                        Image(systemName: "lock.shield")
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(item.subtitle ?? cap.statusSubtitle)
+                                    .font(.system(size: 12, weight: item.isOn ? .bold : .medium, design: .rounded))
+                                    .foregroundColor(cap.isRecording ? .red : (item.isOn ? Color.cyan : Color.gray.opacity(0.85)))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(Color.gray.opacity(0.6))
+                            }
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                    }
+                    .contextMenu {
+                        Button(action: {
+                            if cap.isRecording {
+                                cap.stopRecording(discard: false)
+                            } else {
+                                cap.startRecordingSequence()
+                            }
+                        }) {
+                            Text(cap.isRecording ? "Stop & Edit in Studio" : "Start Recording")
+                            Image(systemName: cap.isRecording ? "stop.fill" : "record.circle.fill")
+                        }
+                        if !cap.recentProjects.isEmpty {
+                            Button(action: { cap.openStudioEditor(for: nil) }) {
+                                Text("Open Cap Studio Editor")
+                                Image(systemName: "sparkles.tv")
+                            }
+                        }
+                    }
                 } else if let subtitle = item.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.system(size: 12, weight: .regular))

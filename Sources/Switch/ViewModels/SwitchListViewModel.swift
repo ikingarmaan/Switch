@@ -67,6 +67,7 @@ public final class SwitchListViewModel: ObservableObject {
         case .textGrabber: return ["ocr", "copy text", "extract text", "image text", "video text"]
         case .customWidgets: return ["widget", "desktop", "clock", "crypto", "pomodoro", "notes", "todo", "weather", "ai", "prompt", "studio"]
         case .floatingFinder: return ["finder", "float", "always on top", "afloat", "floaty", "pin", "window", "overlay"]
+        case .capRecorder: return ["cap", "screen record", "recorder", "auto zoom", "cursor zoom", "studio", "screen studio", "gif", "tutorial", "video"]
         default: return []
         }
     }
@@ -682,6 +683,30 @@ public final class SwitchListViewModel: ObservableObject {
             }
             .store(in: &cancellables)
             
+        NotificationCenter.default.publisher(for: .capRecorderStateDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notif in
+                guard let self = self,
+                      let index = self.switches.firstIndex(where: { $0.type == .capRecorder })
+                else { return }
+                let cap = CapRecorderService.shared
+                let isActive = notif.object as? Bool ?? (cap.isToolbarVisible || cap.isRecording)
+                self.switches[index].isOn = isActive
+                self.switches[index].isLoading = false
+                self.switches[index].subtitle = cap.statusSubtitle
+            }
+            .store(in: &cancellables)
+            
+        NotificationCenter.default.publisher(for: .capRecorderTick)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self = self,
+                      let index = self.switches.firstIndex(where: { $0.type == .capRecorder })
+                else { return }
+                self.switches[index].subtitle = CapRecorderService.shared.statusSubtitle
+            }
+            .store(in: &cancellables)
+            
         // Lifecycle optimizations: only run periodic refresh when Switch UI is visible
         NotificationCenter.default.publisher(for: .switchPopoverDidOpen)
             .receive(on: RunLoop.main)
@@ -719,6 +744,7 @@ public final class SwitchListViewModel: ObservableObject {
             .volumeBoost,
             .systemMonitor,
             .loomRecorder,
+            .capRecorder,
             .forceQuitApps,
             .autoVPN,
             .tidyFolders,

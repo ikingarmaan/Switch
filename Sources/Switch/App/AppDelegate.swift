@@ -58,6 +58,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         _ = UltraPowerSaveService.shared
         _ = TextGrabberService.shared
         _ = FloatingFinderService.shared
+        _ = CapRecorderService.shared
         _ = GlobalHotkeyService.shared
         GlobalHotkeyService.shared.registerGlobalHotkey()
         
@@ -320,6 +321,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         MouseJigglerService.shared.stop()
         SystemMonitorService.shared.stop()
         LoomRecorderService.shared.stopSession()
+        if CapRecorderService.shared.isRecording {
+            CapRecorderService.shared.stopRecording(discard: false)
+        }
     }
     
     private func setupPopover() {
