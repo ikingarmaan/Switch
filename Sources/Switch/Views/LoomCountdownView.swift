@@ -23,7 +23,7 @@ public struct LoomCountdownView: View {
                 
                 // Progress Arc
                 Circle()
-                    .trim(from: 0.0, to: CGFloat(service.countdownValue) / 3.0)
+                    .trim(from: 0.0, to: CGFloat(service.countdownValue) / CGFloat(max(1, service.countdownSeconds)))
                     .stroke(
                         LinearGradient(
                             colors: [Color(red: 1.0, green: 0.35, blue: 0.35), Color.red],

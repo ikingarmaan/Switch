@@ -94,7 +94,7 @@ public struct LoomReviewModalView: View {
             .padding(.horizontal, 16)
             
             // Bottom Action Bar
-            HStack(spacing: 12) {
+            HStack(spacing: 9) {
                 // Delete
                 Button(action: {
                     service.deleteLastRecording()
@@ -116,6 +116,26 @@ public struct LoomReviewModalView: View {
                 
                 Spacer()
                 
+                // Edit in Auto-Zoom Studio
+                Button(action: {
+                    service.openLastTakeInStudio()
+                }) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles.tv")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("Edit in Studio")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundColor(.cyan)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(Color.cyan.opacity(0.15))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.cyan.opacity(0.35), lineWidth: 1))
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+                .help("Add Auto-Zoom, Backdrops, Trim, or Export GIF in Studio Editor")
+                
                 // Open in QuickTime
                 Button(action: {
                     service.openLastRecordingInQuickTime()
@@ -127,7 +147,7 @@ public struct LoomReviewModalView: View {
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundColor(.white.opacity(0.9))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(Color.white.opacity(0.12))
                     .cornerRadius(8)
@@ -146,7 +166,7 @@ public struct LoomReviewModalView: View {
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundColor(.white.opacity(0.9))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(Color.white.opacity(0.12))
                     .cornerRadius(8)
@@ -162,11 +182,11 @@ public struct LoomReviewModalView: View {
                     HStack(spacing: 6) {
                         Image(systemName: state.copiedFeedback ? "checkmark" : "doc.on.doc.fill")
                             .font(.system(size: 12, weight: .bold))
-                        Text(state.copiedFeedback ? "Copied!" : "Copy Video (⌘V)")
+                        Text(state.copiedFeedback ? "Copied!" : "Copy Video")
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
                         LinearGradient(
@@ -194,7 +214,7 @@ public struct LoomReviewModalView: View {
                 )
                 .shadow(color: Color.black.opacity(0.5), radius: 20)
         )
-        .frame(width: 520, height: 380)
+        .frame(width: 560, height: 390)
         .onAppear {
             state.updateFileSize(for: service.lastRecordingURL)
         }

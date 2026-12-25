@@ -3,410 +3,6 @@ import AVFoundation
 import AppKit
 import Combine
 
-// MARK: - Recording Floating Toolbar View
-
-public struct CapRecordingHUDView: View {
-    @ObservedObject public var service: CapRecorderService
-    
-    public init(service: CapRecorderService) {
-        self.service = service
-    }
-    
-    public var body: some View {
-        HStack(spacing: 10) {
-            if service.isRecording {
-                recordingControlsRow
-            } else {
-                idleSetupRow
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(
-            Capsule()
-                .fill(Color(red: 0.09, green: 0.10, blue: 0.13).opacity(0.94))
-                .overlay(
-                    Capsule()
-                        .stroke(service.isRecording ? Color.red.opacity(0.55) : Color.white.opacity(0.2), lineWidth: 1.2)
-                )
-                .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
-        )
-    }
-    
-    private var idleSetupRow: some View {
-        HStack(spacing: 8) {
-            // Capture Mode Selector
-            HStack(spacing: 4) {
-                ForEach(CapCaptureMode.allCases) { mode in
-                    Button(action: {
-                        service.captureMode = mode
-                        if mode == .window {
-                            service.refreshAvailableSources()
-                        } else if mode == .area {
-                            service.beginAreaSelectionAndStart(autoStartRecording: false)
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: mode.iconName)
-                                .font(.system(size: 10.5))
-                            Text(mode == .display ? "Screen" : (mode == .window ? "Window" : "Area"))
-                                .font(.system(size: 10.5, weight: .semibold))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule().fill(service.captureMode == mode ? Color.accentColor : Color.white.opacity(0.08))
-                        )
-                        .foregroundColor(.white)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            
-            if service.captureMode == .window && !service.availableWindows.isEmpty {
-                Menu {
-                    ForEach(service.availableWindows.prefix(15)) { win in
-                        Button(action: {
-                            service.selectedWindow = win
-                        }) {
-                            HStack {
-                                Text(win.displayTitle)
-                                    .lineLimit(1)
-                                if service.selectedWindow?.id == win.id {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "chevron.down.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.8))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Pick Specific Window")
-            }
-            
-            Divider()
-                .frame(height: 18)
-                .background(Color.white.opacity(0.18))
-            
-            // Feature Toggles: System Audio, Mic, Webcam PIP, Auto-Zoom
-            hudToggleIcon(
-                active: service.captureSystemAudio,
-                onIcon: "speaker.wave.2.fill",
-                offIcon: "speaker.slash.fill",
-                tint: .cyan,
-                help: "System Audio"
-            ) {
-                service.captureSystemAudio.toggle()
-            }
-            
-            hudToggleIcon(
-                active: service.captureMicrophone,
-                onIcon: "mic.fill",
-                offIcon: "mic.slash.fill",
-                tint: .green,
-                help: "Microphone"
-            ) {
-                service.captureMicrophone.toggle()
-            }
-            
-            hudToggleIcon(
-                active: service.captureWebcamPIP,
-                onIcon: "video.fill",
-                offIcon: "video.slash.fill",
-                tint: .purple,
-                help: "Webcam PIP Bubble"
-            ) {
-                service.captureWebcamPIP.toggle()
-            }
-            
-            hudToggleIcon(
-                active: service.autoZoomEnabled,
-                onIcon: "dot.circle.and.cursorarrow",
-                offIcon: "cursorarrow",
-                tint: Color(red: 1.0, green: 0.65, blue: 0.15),
-                help: "Cap Auto-Zoom to Cursor"
-            ) {
-                service.autoZoomEnabled.toggle()
-            }
-            
-            Divider()
-                .frame(height: 18)
-                .background(Color.white.opacity(0.18))
-            
-            // Start Recording Button
-            Button(action: {
-                service.startRecordingSequence()
-            }) {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 8, height: 8)
-                    Text("Record")
-                        .font(.system(size: 11.5, weight: .bold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Color.red))
-            }
-            .buttonStyle(.plain)
-            
-            if !service.recentProjects.isEmpty {
-                Button(action: {
-                    service.openStudioEditor(for: nil)
-                }) {
-                    Image(systemName: "sparkles.tv")
-                        .font(.system(size: 12))
-                        .foregroundColor(.cyan)
-                        .padding(6)
-                        .background(Circle().fill(Color.white.opacity(0.1)))
-                }
-                .buttonStyle(.plain)
-                .help("Open Last Recording in Cap Studio")
-            }
-            
-            Button(action: {
-                service.hideToolbar()
-            }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white.opacity(0.65))
-                    .padding(6)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-            }
-            .buttonStyle(.plain)
-            .help("Close Studio Bar")
-        }
-    }
-    
-    private var recordingControlsRow: some View {
-        HStack(spacing: 10) {
-            // Live Red Recording Pill
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(service.isPaused ? Color.orange : Color.red)
-                    .frame(width: 9, height: 9)
-                Text(service.isPaused ? "PAUSED" : "REC")
-                    .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                    .foregroundColor(service.isPaused ? .orange : .red)
-                Text(service.formattedDuration)
-                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white)
-            }
-            
-            Text("\(service.clicksCapturedCount) clicks")
-                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                .foregroundColor(.cyan)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.cyan.opacity(0.15)))
-            
-            // Manual Zoom Cue Button (Hotkey: Cmd+Opt+Z)
-            Button(action: {
-                service.addManualZoomCue()
-            }) {
-                HStack(spacing: 4) {
-                    Image(systemName: "plus.magnifyingglass")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("Zoom")
-                        .font(.system(size: 10.5, weight: .semibold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.indigo.opacity(0.85)))
-            }
-            .buttonStyle(.plain)
-            .help("Add Manual Zoom Cue Here (⌘⌥Z)")
-            
-            // Pause / Resume
-            Button(action: {
-                if service.isPaused {
-                    service.resumeRecording()
-                } else {
-                    service.pauseRecording()
-                }
-            }) {
-                Image(systemName: service.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 11))
-                    .foregroundColor(.white)
-                    .padding(6)
-                    .background(Circle().fill(Color.white.opacity(0.14)))
-            }
-            .buttonStyle(.plain)
-            .help(service.isPaused ? "Resume Recording" : "Pause Recording")
-            
-            // Stop & Open Studio
-            Button(action: {
-                service.stopRecording(discard: false)
-            }) {
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.white)
-                        .frame(width: 8, height: 8)
-                    Text("Finish")
-                        .font(.system(size: 11.5, weight: .bold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Color.red))
-            }
-            .buttonStyle(.plain)
-            
-            // Discard
-            Button(action: {
-                service.stopRecording(discard: true)
-            }) {
-                Image(systemName: "trash.fill")
-                    .font(.system(size: 10.5))
-                    .foregroundColor(.white.opacity(0.7))
-                    .padding(6)
-                    .background(Circle().fill(Color.white.opacity(0.1)))
-            }
-            .buttonStyle(.plain)
-            .help("Discard Recording")
-        }
-    }
-    
-    private func hudToggleIcon(
-        active: Bool,
-        onIcon: String,
-        offIcon: String,
-        tint: Color,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: active ? onIcon : offIcon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(active ? tint : .white.opacity(0.45))
-                .padding(6)
-                .background(Circle().fill(active ? tint.opacity(0.18) : Color.white.opacity(0.07)))
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-}
-
-// MARK: - Countdown Overlay View
-
-public struct CapCountdownHUDView: View {
-    @ObservedObject public var service: CapRecorderService
-    
-    public init(service: CapRecorderService) {
-        self.service = service
-    }
-    
-    public var body: some View {
-        Button(action: {
-            service.skipCountdown()
-        }) {
-            ZStack {
-                Circle()
-                    .fill(Color.black.opacity(0.82))
-                    .overlay(Circle().stroke(Color.cyan.opacity(0.7), lineWidth: 3))
-                    .shadow(color: .cyan.opacity(0.4), radius: 14)
-                VStack(spacing: 2) {
-                    Text("\(max(1, service.countdownValue))")
-                        .font(.system(size: 54, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("Click to skip")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundColor(.white.opacity(0.65))
-                }
-            }
-            .frame(width: 126, height: 126)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Floating Live Webcam Preview Bubble
-
-private struct CapCameraLayerView: NSViewRepresentable {
-    let session: AVCaptureSession?
-    
-    func makeNSView(context: Context) -> CapCameraLayerNSView {
-        let v = CapCameraLayerNSView()
-        v.setSession(session)
-        return v
-    }
-    func updateNSView(_ nsView: CapCameraLayerNSView, context: Context) {
-        nsView.setSession(session)
-    }
-}
-
-private final class CapCameraLayerNSView: NSView {
-    private var previewLayer: AVCaptureVideoPreviewLayer?
-    
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.masksToBounds = true
-        layer?.backgroundColor = NSColor.black.cgColor
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    
-    func setSession(_ session: AVCaptureSession?) {
-        guard let session = session else { return }
-        if previewLayer == nil {
-            let l = AVCaptureVideoPreviewLayer(session: session)
-            l.videoGravity = .resizeAspectFill
-            layer?.addSublayer(l)
-            previewLayer = l
-        } else {
-            previewLayer?.session = session
-        }
-        if let conn = previewLayer?.connection, conn.isVideoMirroringSupported {
-            conn.automaticallyAdjustsVideoMirroring = false
-            conn.isVideoMirrored = true
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        previewLayer?.frame = bounds
-        CATransaction.commit()
-    }
-    
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        previewLayer?.frame = bounds
-        CATransaction.commit()
-    }
-}
-
-public struct CapWebcamBubbleHUDView: View {
-    @ObservedObject public var service: CapRecorderService
-    
-    public init(service: CapRecorderService) {
-        self.service = service
-    }
-    
-    public var body: some View {
-        ZStack {
-            if let session = service.getWebcamSession() {
-                CapCameraLayerView(session: session)
-                    .frame(width: 158, height: 158)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.82), lineWidth: 3))
-                    .shadow(color: .black.opacity(0.45), radius: 10)
-            } else {
-                Circle()
-                    .fill(Color.black.opacity(0.7))
-                    .frame(width: 158, height: 158)
-                    .overlay(ProgressView())
-            }
-        }
-        .frame(width: 172, height: 172)
-    }
-}
-
 // MARK: - Area Selection Overlay
 
 final class CapAreaSelectionState: ObservableObject {
@@ -863,10 +459,10 @@ final class CapStudioEditorViewModel: ObservableObject, @unchecked Sendable {
 // MARK: - Full Cap Studio Editor View
 
 public struct CapStudioEditorView: View {
-    @ObservedObject public var service: CapRecorderService
+    @ObservedObject public var service: LoomRecorderService
     @StateObject private var vm: CapStudioEditorViewModel
     
-    public init(service: CapRecorderService, project: CapRecordingProject) {
+    public init(service: LoomRecorderService, project: CapRecordingProject) {
         self.service = service
         self._vm = StateObject(wrappedValue: CapStudioEditorViewModel(project: project))
     }
@@ -906,7 +502,7 @@ public struct CapStudioEditorView: View {
                 Image(systemName: "dot.circle.and.cursorarrow")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.cyan)
-                Text("Cap Studio")
+                Text("Loom Studio")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
             }
@@ -1608,8 +1204,45 @@ public struct CapStudioEditorView: View {
                 ))
                 .font(.system(size: 12))
                 .foregroundColor(.white)
+                
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Camera Filter")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.7))
+                    Picker("", selection: Binding(
+                        get: { vm.project.metadata.studioConfig.webcamFilter },
+                        set: { vm.project.metadata.studioConfig.webcamFilter = $0; vm.scheduleRebuild() }
+                    )) {
+                        ForEach(LoomCameraFilter.allCases) { f in
+                            Text(f.rawValue).tag(f)
+                        }
+                    }
+                    .labelsHidden()
+                }
+                
+                HStack(spacing: 6) {
+                    Text("Ring Accent")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.white.opacity(0.8))
+                    Spacer()
+                    ForEach(LoomRingColor.allCases) { rc in
+                        Button(action: {
+                            vm.project.metadata.studioConfig.webcamRingColor = rc
+                            vm.scheduleRebuild()
+                        }) {
+                            Circle()
+                                .fill(rc.color)
+                                .frame(width: 16, height: 16)
+                                .overlay(
+                                    Circle()
+                                        .stroke(vm.project.metadata.studioConfig.webcamRingColor == rc ? Color.white : Color.clear, lineWidth: 2)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             } else {
-                Text("Webcam PIP wasn't enabled for this clip. Turn on the Webcam toggle on the Cap Toolbar before recording to composite it cleanly!")
+                Text("Switch to Studio Mode with Camera Bubble enabled before recording to reposition or filter the webcam PIP here.")
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.6))
             }
@@ -1689,7 +1322,7 @@ public struct CapStudioEditorView: View {
             Button(action: { service.openRecordingsFolder() }) {
                 HStack {
                     Image(systemName: "folder.fill")
-                    Text("Open ~/Movies/Cap Studio")
+                    Text("Open ~/Movies/Switch Studio")
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .frame(maxWidth: .infinity)

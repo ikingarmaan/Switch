@@ -41,7 +41,8 @@ public struct LoomCameraBubbleView: View {
             
             // 1. Camera Feed / Avatar Placeholder
             Group {
-                if service.isCameraVisible, let cameraSession = service.getCameraSession() {
+                if service.isCameraVisible && !service.isAvatarPrivacyMode,
+                   let cameraSession = service.getCameraSession() {
                     LoomCameraPreviewRepresentable(
                         session: cameraSession,
                         isMirrored: service.isMirrored
@@ -136,8 +137,8 @@ public struct LoomCameraBubbleView: View {
                         .foregroundColor(.white)
                 }
                 
-                if !service.isCameraVisible {
-                    Text("Camera Off")
+                if service.isAvatarPrivacyMode || !service.isCameraVisible {
+                    Text("Avatar Mode")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(.white.opacity(0.6))
                 }
@@ -318,19 +319,19 @@ public struct LoomCameraBubbleView: View {
                     .buttonStyle(.plain)
                     .help("Toggle Shape (Circle / Squircle)")
                     
-                    // 6. Camera On/Off Toggle
+                    // 6. Privacy Avatar Toggle (Keep Bubble Ring Without Webcam)
                     Button(action: {
-                        service.isCameraVisible.toggle()
+                        service.isAvatarPrivacyMode.toggle()
                     }) {
-                        Image(systemName: service.isCameraVisible ? "video.fill" : "video.slash.fill")
+                        Image(systemName: service.isAvatarPrivacyMode ? "person.crop.circle.fill" : "video.fill")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(service.isCameraVisible ? .white : .red)
+                            .foregroundColor(service.isAvatarPrivacyMode ? .yellow : .white)
                             .padding(6)
                             .background(Color.black.opacity(0.65))
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("Toggle Camera On / Avatar")
+                    .help(service.isAvatarPrivacyMode ? "Switch Back to Live Webcam" : "Privacy Avatar Mode (Hide Video Feed)")
                     
                     // 7. Reaction Emojis Menu (Clean dropdown on click, center stays unobstructed)
                     Menu {

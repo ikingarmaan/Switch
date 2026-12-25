@@ -41,7 +41,6 @@ public enum SwitchType: String, CaseIterable, Identifiable, Sendable {
     case textGrabber = "textGrabber"
     case customWidgets = "customWidgets"
     case floatingFinder = "floatingFinder"
-    case capRecorder = "capRecorder"
     
     public var id: String { rawValue }
     
@@ -63,7 +62,7 @@ public enum SwitchType: String, CaseIterable, Identifiable, Sendable {
         case .volumeBoost: return "Volume Boost"
         case .autoWallpaper: return "Auto Wallpaper"
         case .systemMonitor: return "System Monitor"
-        case .loomRecorder: return "Loom Screen Recorder"
+        case .loomRecorder: return "Loom Screen Studio"
         case .lockScreen: return "Lock Screen"
         case .emptyTrash: return "Empty Trash"
         case .forceQuitApps: return "Force Quit All Apps"
@@ -84,7 +83,6 @@ public enum SwitchType: String, CaseIterable, Identifiable, Sendable {
         case .textGrabber: return "Live Text (Copy Anywhere)"
         case .customWidgets: return "AI Desktop Widgets"
         case .floatingFinder: return "Floating Finder (Always on Top)"
-        case .capRecorder: return "Cap Screen Studio (Auto-Zoom)"
         }
     }
     
@@ -127,7 +125,6 @@ public enum SwitchType: String, CaseIterable, Identifiable, Sendable {
         case .textGrabber: return "text.viewfinder"
         case .customWidgets: return "sparkles.rectangle.stack"
         case .floatingFinder: return "square.2.layers.3d.top.filled"
-        case .capRecorder: return "dot.circle.and.cursorarrow"
         }
     }
     
@@ -317,13 +314,7 @@ public final class SystemControlService: @unchecked Sendable {
             
         case .loomRecorder:
             let loom = LoomRecorderService.shared
-            if loom.isRecording {
-                return (true, loom.formattedDuration)
-            } else if loom.isSessionActive {
-                return (true, "Ready")
-            } else {
-                return (false, nil)
-            }
+            return (loom.isSessionActive || loom.isRecording, loom.statusSubtitle)
             
         case .lockScreen, .emptyTrash:
             return (false, nil)
@@ -400,10 +391,6 @@ public final class SystemControlService: @unchecked Sendable {
         case .floatingFinder:
             let ff = FloatingFinderService.shared
             return (ff.isEnabled, ff.statusSubtitle)
-            
-        case .capRecorder:
-            let cap = CapRecorderService.shared
-            return (cap.isToolbarVisible || cap.isRecording, cap.statusSubtitle)
         }
     }
     
@@ -616,11 +603,6 @@ public final class SystemControlService: @unchecked Sendable {
         case .floatingFinder:
             DispatchQueue.main.async {
                 FloatingFinderService.shared.setEnabled(isOn)
-            }
-            
-        case .capRecorder:
-            DispatchQueue.main.async {
-                CapRecorderService.shared.setEnabled(isOn)
             }
         }
     }

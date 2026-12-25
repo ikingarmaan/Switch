@@ -827,141 +827,268 @@ public struct SwitchRowView: View {
                         .fixedSize()
                     }
                 } else if item.type == .loomRecorder {
+                    let loom = LoomRecorderService.shared
                     HStack(spacing: 6) {
                         if item.isOn {
                             Button(action: {
-                                LoomRecorderService.shared.triggerRecordingToggle()
+                                loom.triggerRecordingToggle()
                             }) {
-                                Image(systemName: LoomRecorderService.shared.isRecording ? "stop.circle.fill" : "record.circle")
+                                Image(systemName: loom.isRecording ? "stop.circle.fill" : "record.circle")
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundColor(Color.red)
+                                    .foregroundColor(.red)
                             }
                             .buttonStyle(.plain)
-                            .help(LoomRecorderService.shared.isRecording ? "Stop Recording" : "Start Recording")
+                            .help(loom.isRecording ? "Stop Recording" : "Start Recording")
+                        } else if !loom.recentProjects.isEmpty {
+                            Button(action: {
+                                loom.openStudioEditor(for: nil)
+                            }) {
+                                Image(systemName: "sparkles.tv")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundColor(.cyan)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Open Last Take in Studio Editor")
                         }
                         
                         Menu {
-                            if LoomRecorderService.shared.isRecording {
+                            if loom.isRecording {
                                 Button(action: {
-                                    LoomRecorderService.shared.stopRecording(discard: false)
+                                    loom.stopRecording(discard: false)
                                 }) {
                                     HStack {
-                                        Text("Stop & Review Video")
+                                        Text(loom.workflow == .studio ? "■ Finish & Open in Studio Editor" : "■ Finish & Review Video")
                                         Image(systemName: "stop.fill")
                                     }
                                 }
-                                Button(action: {
-                                    if LoomRecorderService.shared.isPaused {
-                                        LoomRecorderService.shared.resumeRecording()
-                                    } else {
-                                        LoomRecorderService.shared.pauseRecording()
-                                    }
-                                }) {
-                                    HStack {
-                                        Text(LoomRecorderService.shared.isPaused ? "Resume Recording" : "Pause Recording")
-                                        Image(systemName: LoomRecorderService.shared.isPaused ? "play.fill" : "pause.fill")
+                                if loom.workflow == .studio {
+                                    Button(action: { loom.addManualZoomCue() }) {
+                                        HStack {
+                                            Text("🔍 Add Manual Zoom Cue (⌘⌥Z)")
+                                            Image(systemName: "plus.magnifyingglass")
+                                        }
                                     }
                                 }
                                 Button(action: {
-                                    LoomRecorderService.shared.restartRecording()
+                                    if loom.isPaused {
+                                        loom.resumeRecording()
+                                    } else {
+                                        loom.pauseRecording()
+                                    }
                                 }) {
+                                    HStack {
+                                        Text(loom.isPaused ? "Resume Recording" : "Pause Recording")
+                                        Image(systemName: loom.isPaused ? "play.fill" : "pause.fill")
+                                    }
+                                }
+                                Button(action: { loom.restartRecording() }) {
                                     HStack {
                                         Text("Restart Take")
                                         Image(systemName: "arrow.counterclockwise")
                                     }
                                 }
-                                Button(action: {
-                                    LoomRecorderService.shared.stopRecording(discard: true)
-                                }) {
+                                Button(action: { loom.stopRecording(discard: true) }) {
                                     HStack {
                                         Text("Cancel & Trash")
                                         Image(systemName: "trash.fill")
                                     }
                                 }
                                 Divider()
-                            } else if LoomRecorderService.shared.isSessionActive {
+                            } else {
                                 Button(action: {
-                                    LoomRecorderService.shared.startCountdownAndRecord()
+                                    loom.startRecordingSequence()
                                 }) {
                                     HStack {
-                                        Text("Start Recording (3s)")
+                                        Text("● Start Recording (\(loom.workflow.shortLabel) · \(loom.captureMode.title))")
                                         Image(systemName: "record.circle.fill")
+                                    }
+                                }
+                                if !loom.recentProjects.isEmpty {
+                                    Button(action: {
+                                        loom.openStudioEditor(for: nil)
+                                    }) {
+                                        HStack {
+                                            Text("✨ Open Last Recording in Studio Editor...")
+                                            Image(systemName: "sparkles.tv")
+                                        }
                                     }
                                 }
                                 Divider()
                             }
                             
-                            Menu("Camera Bubble Size") {
-                                ForEach(LoomBubbleSize.allCases) { size in
+                            Section("Recording Workflow") {
+                                ForEach(LoomRecordingWorkflow.allCases) { wf in
+                                    Button(action: { loom.workflow = wf }) {
+                                        HStack {
+                                            Text(wf.title)
+                                            if loom.workflow == wf { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                }
+                            }
+                            
+                            Section("Capture Source") {
+                                ForEach(CapCaptureMode.allCases) { mode in
                                     Button(action: {
-                                        LoomRecorderService.shared.bubbleSize = size
+                                        loom.captureMode = mode
+                                        if mode == .area {
+                                            loom.beginAreaSelectionAndStart(autoStartRecording: false)
+                                        } else if mode == .window {
+                                            loom.refreshAvailableSources()
+                                        }
                                     }) {
                                         HStack {
-                                            Text(size.label)
-                                            if LoomRecorderService.shared.bubbleSize == size {
-                                                Image(systemName: "checkmark")
+                                            Text(mode.title)
+                                            if loom.captureMode == mode { Image(systemName: "checkmark") }
+                                        }
+                                    }
+                                }
+                                if loom.captureMode == .window && !loom.availableWindows.isEmpty {
+                                    Menu("Select Target Window") {
+                                        ForEach(loom.availableWindows.prefix(12)) { win in
+                                            Button(action: { loom.selectedWindow = win }) {
+                                                HStack {
+                                                    Text(win.displayTitle).lineLimit(1)
+                                                    if loom.selectedWindow?.id == win.id { Image(systemName: "checkmark") }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                             
-                            Menu("Camera Bubble Shape") {
-                                ForEach(LoomBubbleShape.allCases) { shape in
-                                    Button(action: {
-                                        LoomRecorderService.shared.bubbleShape = shape
-                                    }) {
-                                        HStack {
-                                            Text(shape.rawValue)
-                                            if LoomRecorderService.shared.bubbleShape == shape {
-                                                Image(systemName: "checkmark")
+                            Section("Auto-Zoom & Audio") {
+                                Button(action: { loom.autoZoomEnabled.toggle() }) {
+                                    HStack {
+                                        Text("Auto-Zoom to Cursor")
+                                        if loom.autoZoomEnabled { Image(systemName: "checkmark") }
+                                    }
+                                }
+                                Button(action: { loom.hideOSCursorForCapStyle.toggle() }) {
+                                    HStack {
+                                        Text("Cap Vector Cursor & Click Ripples")
+                                        if loom.hideOSCursorForCapStyle { Image(systemName: "checkmark") }
+                                    }
+                                }
+                                Button(action: { loom.captureSystemAudio.toggle() }) {
+                                    HStack {
+                                        Text("Capture System Audio")
+                                        if loom.captureSystemAudio { Image(systemName: "checkmark") }
+                                    }
+                                }
+                                Button(action: { loom.isMicEnabled.toggle() }) {
+                                    HStack {
+                                        Text("Capture Microphone")
+                                        if loom.isMicEnabled { Image(systemName: "checkmark") }
+                                    }
+                                }
+                                Button(action: {
+                                    loom.frameRate = (loom.frameRate == 60 ? 30 : 60)
+                                }) {
+                                    Text("Frame Rate: \(loom.frameRate) FPS (Tap to toggle)")
+                                }
+                                Button(action: {
+                                    loom.countdownSeconds = (loom.countdownSeconds == 3 ? 0 : 3)
+                                }) {
+                                    Text("Countdown: \(loom.countdownSeconds == 0 ? "Instant (0s)" : "\(loom.countdownSeconds)s")")
+                                }
+                            }
+                            
+                            Section("Camera Bubble & Effects") {
+                                Button(action: { loom.isCameraVisible.toggle() }) {
+                                    HStack {
+                                        Text("Show Webcam Bubble")
+                                        if loom.isCameraVisible { Image(systemName: "checkmark") }
+                                    }
+                                }
+                                Button(action: { loom.isPresenterMode.toggle() }) {
+                                    HStack {
+                                        Text("Presenter Mode (360px Bubble)")
+                                        if loom.isPresenterMode { Image(systemName: "checkmark") }
+                                    }
+                                }
+                                Menu("Camera Bubble Size") {
+                                    ForEach(LoomBubbleSize.allCases) { size in
+                                        Button(action: { loom.bubbleSize = size }) {
+                                            HStack {
+                                                Text(size.label)
+                                                if loom.bubbleSize == size { Image(systemName: "checkmark") }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            
-                            Button(action: {
-                                LoomRecorderService.shared.isMicEnabled.toggle()
-                            }) {
-                                HStack {
-                                    Text(LoomRecorderService.shared.isMicEnabled ? "Mute Microphone" : "Enable Microphone")
-                                    Image(systemName: LoomRecorderService.shared.isMicEnabled ? "mic.fill" : "mic.slash.fill")
+                                Menu("Camera Bubble Shape") {
+                                    ForEach(LoomBubbleShape.allCases) { shape in
+                                        Button(action: { loom.bubbleShape = shape }) {
+                                            HStack {
+                                                Text(shape.rawValue)
+                                                if loom.bubbleShape == shape { Image(systemName: "checkmark") }
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                            
-                            Button(action: {
-                                LoomRecorderService.shared.isMirrored.toggle()
-                            }) {
-                                HStack {
-                                    Text(LoomRecorderService.shared.isMirrored ? "Unmirror Camera" : "Mirror Camera")
-                                    Image(systemName: "arrow.left.and.right")
+                                Menu("Camera Visual Filter") {
+                                    ForEach(LoomCameraFilter.allCases) { f in
+                                        Button(action: { loom.cameraFilter = f }) {
+                                            HStack {
+                                                Text(f.rawValue)
+                                                if loom.cameraFilter == f { Image(systemName: "checkmark") }
+                                            }
+                                        }
+                                    }
+                                }
+                                Menu("Glow Ring Accent") {
+                                    ForEach(LoomRingColor.allCases) { rc in
+                                        Button(action: { loom.ringColor = rc }) {
+                                            HStack {
+                                                Text(rc.rawValue)
+                                                if loom.ringColor == rc { Image(systemName: "checkmark") }
+                                            }
+                                        }
+                                    }
+                                }
+                                Button(action: { loom.isMirrored.toggle() }) {
+                                    HStack {
+                                        Text(loom.isMirrored ? "Unmirror Camera" : "Mirror Camera")
+                                        Image(systemName: "arrow.left.and.right")
+                                    }
                                 }
                             }
                             
                             Divider()
                             
                             Button(action: {
-                                LoomRecorderService.shared.openRecordingsFolder()
+                                loom.openRecordingsFolder()
                             }) {
                                 HStack {
                                     Text("Open Recordings Folder...")
                                     Image(systemName: "folder")
                                 }
                             }
+                            
+                            if !loom.hasScreenPermission {
+                                Button(action: {
+                                    loom.refreshPermissions(promptIfMissing: true)
+                                }) {
+                                    HStack {
+                                        Text("Grant Screen Recording Permission...")
+                                        Image(systemName: "lock.shield")
+                                    }
+                                }
+                            }
                         } label: {
                             HStack(spacing: 3) {
-                                if LoomRecorderService.shared.isRecording {
+                                if loom.isRecording {
                                     Circle()
-                                        .fill(Color.red)
+                                        .fill(loom.isPaused ? Color.orange : Color.red)
                                         .frame(width: 6, height: 6)
-                                    Text(LoomRecorderService.shared.formattedDuration)
+                                    Text(loom.formattedDuration)
                                         .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                        .foregroundColor(Color.red)
+                                        .foregroundColor(loom.isPaused ? .orange : .red)
                                 } else {
-                                    Text(item.isOn ? "Ready" : "Off")
-                                        .font(.system(size: 12, weight: item.isOn ? .bold : .regular, design: .rounded))
-                                        .foregroundColor(item.isOn ? Color(red: 0.95, green: 0.35, blue: 0.35) : Color.gray.opacity(0.85))
+                                    Text(item.subtitle ?? loom.statusSubtitle)
+                                        .font(.system(size: 11.5, weight: item.isOn ? .bold : .medium, design: .rounded))
+                                        .foregroundColor(item.isOn ? Color.cyan : Color.gray.opacity(0.85))
                                 }
                                 Image(systemName: "chevron.down")
                                     .font(.system(size: 8))
@@ -970,6 +1097,18 @@ public struct SwitchRowView: View {
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
+                    }
+                    .contextMenu {
+                        Button(action: { loom.triggerRecordingToggle() }) {
+                            Text(loom.isRecording ? "Finish Recording" : "Start Recording")
+                            Image(systemName: loom.isRecording ? "stop.fill" : "record.circle.fill")
+                        }
+                        if !loom.recentProjects.isEmpty {
+                            Button(action: { loom.openStudioEditor(for: nil) }) {
+                                Text("Open Last Take in Studio Editor")
+                                Image(systemName: "sparkles.tv")
+                            }
+                        }
                     }
                 } else if item.type == .autoVPN {
                     HStack(spacing: 6) {
@@ -2941,221 +3080,6 @@ public struct SwitchRowView: View {
                             HStack {
                                 Text("Copy Text from Full Screen")
                                 Image(systemName: "display")
-                            }
-                        }
-                    }
-                } else if item.type == .capRecorder {
-                    let cap = CapRecorderService.shared
-                    HStack(spacing: 6) {
-                        if cap.isRecording {
-                            Button(action: {
-                                cap.stopRecording(discard: false)
-                            }) {
-                                Image(systemName: "stop.circle.fill")
-                                    .font(.system(size: 11.5, weight: .bold))
-                                    .foregroundColor(.red)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Stop Recording & Open Cap Studio")
-                        } else if !cap.recentProjects.isEmpty {
-                            Button(action: {
-                                cap.openStudioEditor(for: nil)
-                            }) {
-                                Image(systemName: "sparkles.tv")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundColor(.cyan)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Open Last Recording in Cap Studio Editor")
-                        }
-                        
-                        Menu {
-                            if cap.isRecording {
-                                Button(action: {
-                                    cap.stopRecording(discard: false)
-                                }) {
-                                    HStack {
-                                        Text("■ Stop & Open in Cap Studio")
-                                        Image(systemName: "stop.fill")
-                                    }
-                                }
-                                
-                                Button(action: {
-                                    cap.addManualZoomCue()
-                                }) {
-                                    HStack {
-                                        Text("🔍 Add Manual Zoom Cue (⌘⌥Z)")
-                                        Image(systemName: "plus.magnifyingglass")
-                                    }
-                                }
-                                
-                                Button(action: {
-                                    if cap.isPaused {
-                                        cap.resumeRecording()
-                                    } else {
-                                        cap.pauseRecording()
-                                    }
-                                }) {
-                                    HStack {
-                                        Text(cap.isPaused ? "Resume Recording" : "Pause Recording")
-                                        Image(systemName: cap.isPaused ? "play.fill" : "pause.fill")
-                                    }
-                                }
-                                
-                                Button(action: {
-                                    cap.stopRecording(discard: true)
-                                }) {
-                                    HStack {
-                                        Text("Discard Take")
-                                        Image(systemName: "trash.fill")
-                                    }
-                                }
-                                
-                                Divider()
-                            } else {
-                                Button(action: {
-                                    cap.startRecordingSequence()
-                                }) {
-                                    HStack {
-                                        Text("● Start Screen Recording (\(cap.captureMode.title))")
-                                        Image(systemName: "record.circle.fill")
-                                    }
-                                }
-                                
-                                Button(action: {
-                                    cap.setEnabled(!cap.isToolbarVisible)
-                                }) {
-                                    HStack {
-                                        Text(cap.isToolbarVisible ? "Hide Floating Cap Toolbar" : "Show Floating Cap Toolbar")
-                                        Image(systemName: "dock.rectangle")
-                                    }
-                                }
-                                
-                                if !cap.recentProjects.isEmpty {
-                                    Button(action: {
-                                        cap.openStudioEditor(for: nil)
-                                    }) {
-                                        HStack {
-                                            Text("✨ Open Last Recording in Cap Studio...")
-                                            Image(systemName: "sparkles.tv")
-                                        }
-                                    }
-                                }
-                                
-                                Divider()
-                                
-                                Section("Capture Mode") {
-                                    ForEach(CapCaptureMode.allCases) { mode in
-                                        Button(action: {
-                                            cap.captureMode = mode
-                                            if mode == .area {
-                                                cap.beginAreaSelectionAndStart(autoStartRecording: false)
-                                            } else if mode == .window {
-                                                cap.refreshAvailableSources()
-                                            }
-                                        }) {
-                                            HStack {
-                                                Text(mode.title)
-                                                if cap.captureMode == mode {
-                                                    Image(systemName: "checkmark")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                
-                                Section("Studio Features") {
-                                    Button(action: { cap.autoZoomEnabled.toggle() }) {
-                                        HStack {
-                                            Text("Auto-Zoom to Cursor")
-                                            if cap.autoZoomEnabled { Image(systemName: "checkmark") }
-                                        }
-                                    }
-                                    Button(action: { cap.hideOSCursorForCapStyle.toggle() }) {
-                                        HStack {
-                                            Text("Cap Smooth Vector Cursor & Ripples")
-                                            if cap.hideOSCursorForCapStyle { Image(systemName: "checkmark") }
-                                        }
-                                    }
-                                    Button(action: { cap.captureSystemAudio.toggle() }) {
-                                        HStack {
-                                            Text("Capture System Audio")
-                                            if cap.captureSystemAudio { Image(systemName: "checkmark") }
-                                        }
-                                    }
-                                    Button(action: { cap.captureMicrophone.toggle() }) {
-                                        HStack {
-                                            Text("Capture Microphone")
-                                            if cap.captureMicrophone { Image(systemName: "checkmark") }
-                                        }
-                                    }
-                                    Button(action: { cap.captureWebcamPIP.toggle() }) {
-                                        HStack {
-                                            Text("Webcam PIP Bubble")
-                                            if cap.captureWebcamPIP { Image(systemName: "checkmark") }
-                                        }
-                                    }
-                                }
-                                
-                                Section("Frame Rate & Countdown") {
-                                    Button(action: { cap.frameRate = (cap.frameRate == 60 ? 30 : 60) }) {
-                                        Text("FPS: \(cap.frameRate) FPS (Tap to toggle)")
-                                    }
-                                    Button(action: { cap.countdownSeconds = (cap.countdownSeconds == 3 ? 0 : 3) }) {
-                                        Text("Countdown: \(cap.countdownSeconds == 0 ? "Instant (0s)" : "\(cap.countdownSeconds)s")")
-                                    }
-                                }
-                            }
-                            
-                            Divider()
-                            
-                            Button(action: {
-                                cap.openRecordingsFolder()
-                            }) {
-                                HStack {
-                                    Text("Open ~/Movies/Cap Studio Folder")
-                                    Image(systemName: "folder")
-                                }
-                            }
-                            
-                            if !cap.hasScreenPermission {
-                                Button(action: {
-                                    cap.refreshPermissions(promptIfMissing: true)
-                                }) {
-                                    HStack {
-                                        Text("Grant Screen Recording Permission...")
-                                        Image(systemName: "lock.shield")
-                                    }
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text(item.subtitle ?? cap.statusSubtitle)
-                                    .font(.system(size: 12, weight: item.isOn ? .bold : .medium, design: .rounded))
-                                    .foregroundColor(cap.isRecording ? .red : (item.isOn ? Color.cyan : Color.gray.opacity(0.85)))
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 8))
-                                    .foregroundColor(Color.gray.opacity(0.6))
-                            }
-                        }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                    }
-                    .contextMenu {
-                        Button(action: {
-                            if cap.isRecording {
-                                cap.stopRecording(discard: false)
-                            } else {
-                                cap.startRecordingSequence()
-                            }
-                        }) {
-                            Text(cap.isRecording ? "Stop & Edit in Studio" : "Start Recording")
-                            Image(systemName: cap.isRecording ? "stop.fill" : "record.circle.fill")
-                        }
-                        if !cap.recentProjects.isEmpty {
-                            Button(action: { cap.openStudioEditor(for: nil) }) {
-                                Text("Open Cap Studio Editor")
-                                Image(systemName: "sparkles.tv")
                             }
                         }
                     }

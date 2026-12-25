@@ -3,7 +3,122 @@ import Cocoa
 import CoreGraphics
 import SwiftUI
 
-// MARK: - Capture Source & Settings Enums
+// MARK: - Unified Loom + Cap Workflow & Source Enums
+
+public enum LoomRecordingWorkflow: String, CaseIterable, Identifiable, Codable, Sendable {
+    case studio = "studio"
+    case quick = "quick"
+    
+    public var id: String { rawValue }
+    
+    public var shortLabel: String {
+        switch self {
+        case .studio: return "Studio"
+        case .quick: return "Quick"
+        }
+    }
+    
+    public var title: String {
+        switch self {
+        case .studio: return "Studio Mode (Auto-Zoom & Editor)"
+        case .quick: return "Quick Mode (Instant Loom + Bubble)"
+        }
+    }
+    
+    public var iconName: String {
+        switch self {
+        case .studio: return "dot.circle.and.cursorarrow"
+        case .quick: return "bolt.fill"
+        }
+    }
+}
+
+public enum LoomBubbleSize: CGFloat, CaseIterable, Identifiable, Codable, Sendable {
+    case small = 140
+    case medium = 200
+    case large = 280
+    
+    public var id: CGFloat { rawValue }
+    
+    public var label: String {
+        switch self {
+        case .small: return "Small (140px)"
+        case .medium: return "Medium (200px)"
+        case .large: return "Large (280px)"
+        }
+    }
+}
+
+public enum LoomBubbleShape: String, CaseIterable, Identifiable, Codable, Sendable {
+    case circle = "Circle"
+    case roundedRect = "Rounded Square"
+    
+    public var id: String { rawValue }
+    
+    public var cornerRadiusPercentage: CGFloat {
+        switch self {
+        case .circle: return 0.5
+        case .roundedRect: return 0.22
+        }
+    }
+}
+
+public enum LoomCameraFilter: String, CaseIterable, Identifiable, Codable, Sendable {
+    case natural = "Natural"
+    case studioWarm = "Studio Warm"
+    case vibrant = "Vibrant"
+    case noir = "B&W Film"
+    case coolCyber = "Cyber Blue"
+    
+    public var id: String { rawValue }
+}
+
+public enum LoomRingColor: String, CaseIterable, Identifiable, Codable, Sendable {
+    case coral = "Loom Coral"
+    case purple = "Electric Purple"
+    case cyan = "Neon Cyan"
+    case gold = "Sunset Gold"
+    case green = "Emerald Green"
+    case white = "Frosted White"
+    
+    public var id: String { rawValue }
+    
+    public var color: Color {
+        switch self {
+        case .coral: return Color(red: 1.0, green: 0.28, blue: 0.34)
+        case .purple: return Color(red: 0.65, green: 0.35, blue: 0.98)
+        case .cyan: return Color(red: 0.0, green: 0.85, blue: 0.98)
+        case .gold: return Color(red: 1.0, green: 0.72, blue: 0.15)
+        case .green: return Color(red: 0.25, green: 0.90, blue: 0.50)
+        case .white: return Color.white
+        }
+    }
+    
+    public var rgb: (CGFloat, CGFloat, CGFloat) {
+        switch self {
+        case .coral: return (1.0, 0.28, 0.34)
+        case .purple: return (0.65, 0.35, 0.98)
+        case .cyan: return (0.0, 0.85, 0.98)
+        case .gold: return (1.0, 0.72, 0.15)
+        case .green: return (0.25, 0.90, 0.50)
+        case .white: return (1.0, 1.0, 1.0)
+        }
+    }
+}
+
+public struct LoomReactionItem: Identifiable, Sendable {
+    public let id: UUID
+    public let emoji: String
+    public let xOffset: CGFloat
+    public let delay: Double
+    
+    public init(id: UUID = UUID(), emoji: String, xOffset: CGFloat, delay: Double = 0) {
+        self.id = id
+        self.emoji = emoji
+        self.xOffset = xOffset
+        self.delay = delay
+    }
+}
 
 public enum CapCaptureMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case display = "display"
@@ -279,6 +394,8 @@ public struct CapStudioConfig: Codable, Equatable, Sendable {
     public var webcamShape: CapWebcamShape = .circle
     public var webcamSize: CapWebcamSize = .medium
     public var mirrorWebcam: Bool = true
+    public var webcamFilter: LoomCameraFilter = .natural
+    public var webcamRingColor: LoomRingColor = .coral
     
     // Audio Mix
     public var systemAudioVolume: Double = 1.0
@@ -289,6 +406,40 @@ public struct CapStudioConfig: Codable, Equatable, Sendable {
     public var trimEnd: TimeInterval = 0.0
     
     public init() {}
+    
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = CapStudioConfig()
+        aspectRatio = try c.decodeIfPresent(CapAspectRatio.self, forKey: .aspectRatio) ?? d.aspectRatio
+        backdrop = try c.decodeIfPresent(CapStudioBackdrop.self, forKey: .backdrop) ?? d.backdrop
+        customBgRed = try c.decodeIfPresent(Double.self, forKey: .customBgRed) ?? d.customBgRed
+        customBgGreen = try c.decodeIfPresent(Double.self, forKey: .customBgGreen) ?? d.customBgGreen
+        customBgBlue = try c.decodeIfPresent(Double.self, forKey: .customBgBlue) ?? d.customBgBlue
+        paddingPercent = try c.decodeIfPresent(Double.self, forKey: .paddingPercent) ?? d.paddingPercent
+        cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? d.cornerRadius
+        shadowIntensity = try c.decodeIfPresent(Double.self, forKey: .shadowIntensity) ?? d.shadowIntensity
+        bezelHighlight = try c.decodeIfPresent(Bool.self, forKey: .bezelHighlight) ?? d.bezelHighlight
+        autoZoomEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoZoomEnabled) ?? d.autoZoomEnabled
+        defaultZoomDepth = try c.decodeIfPresent(Double.self, forKey: .defaultZoomDepth) ?? d.defaultZoomDepth
+        springSpeed = try c.decodeIfPresent(CapSpringSpeed.self, forKey: .springSpeed) ?? d.springSpeed
+        cursorSmoothingEnabled = try c.decodeIfPresent(Bool.self, forKey: .cursorSmoothingEnabled) ?? d.cursorSmoothingEnabled
+        useCustomVectorCursor = try c.decodeIfPresent(Bool.self, forKey: .useCustomVectorCursor) ?? d.useCustomVectorCursor
+        cursorScale = try c.decodeIfPresent(Double.self, forKey: .cursorScale) ?? d.cursorScale
+        showClickRipples = try c.decodeIfPresent(Bool.self, forKey: .showClickRipples) ?? d.showClickRipples
+        rippleColor = try c.decodeIfPresent(CapCursorRippleColor.self, forKey: .rippleColor) ?? d.rippleColor
+        cursorHaloGlow = try c.decodeIfPresent(Bool.self, forKey: .cursorHaloGlow) ?? d.cursorHaloGlow
+        showWebcamPIP = try c.decodeIfPresent(Bool.self, forKey: .showWebcamPIP) ?? d.showWebcamPIP
+        webcamCorner = try c.decodeIfPresent(CapWebcamCorner.self, forKey: .webcamCorner) ?? d.webcamCorner
+        webcamShape = try c.decodeIfPresent(CapWebcamShape.self, forKey: .webcamShape) ?? d.webcamShape
+        webcamSize = try c.decodeIfPresent(CapWebcamSize.self, forKey: .webcamSize) ?? d.webcamSize
+        mirrorWebcam = try c.decodeIfPresent(Bool.self, forKey: .mirrorWebcam) ?? d.mirrorWebcam
+        webcamFilter = try c.decodeIfPresent(LoomCameraFilter.self, forKey: .webcamFilter) ?? d.webcamFilter
+        webcamRingColor = try c.decodeIfPresent(LoomRingColor.self, forKey: .webcamRingColor) ?? d.webcamRingColor
+        systemAudioVolume = try c.decodeIfPresent(Double.self, forKey: .systemAudioVolume) ?? d.systemAudioVolume
+        micAudioVolume = try c.decodeIfPresent(Double.self, forKey: .micAudioVolume) ?? d.micAudioVolume
+        trimStart = try c.decodeIfPresent(TimeInterval.self, forKey: .trimStart) ?? d.trimStart
+        trimEnd = try c.decodeIfPresent(TimeInterval.self, forKey: .trimEnd) ?? d.trimEnd
+    }
 }
 
 public struct CapRecordingMetadata: Codable, Sendable {

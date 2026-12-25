@@ -674,6 +674,25 @@ public final class CapStudioVideoCompositor: NSObject, AVVideoCompositing, @unch
                 .transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -side, y: 0))
         }
         
+        // Apply Loom Visual Camera Filter if selected
+        switch config.webcamFilter {
+        case .natural:
+            break
+        case .studioWarm:
+            if let f = CIFilter(name: "CIColorControls", parameters: [kCIInputImageKey: squareCam, kCIInputContrastKey: 1.06, kCIInputSaturationKey: 1.05]),
+               let out = f.outputImage {
+                squareCam = out.applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 5750, y: 0)]).cropped(to: squareCam.extent)
+            }
+        case .vibrant:
+            squareCam = squareCam.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.35, kCIInputContrastKey: 1.10]).cropped(to: squareCam.extent)
+        case .noir:
+            squareCam = squareCam.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0.0, kCIInputContrastKey: 1.22]).cropped(to: squareCam.extent)
+        case .coolCyber:
+            if let out = CIFilter(name: "CIColorControls", parameters: [kCIInputImageKey: squareCam, kCIInputSaturationKey: 1.20])?.outputImage {
+                squareCam = out.applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 7600, y: 0)]).cropped(to: squareCam.extent)
+            }
+        }
+        
         let targetSide = canvasRect.height * config.webcamSize.ratioOfCanvasHeight
         let margin = max(18.0, canvasRect.height * 0.028)
         
@@ -711,13 +730,14 @@ public final class CapStudioVideoCompositor: NSObject, AVVideoCompositing, @unch
             kCIInputMaskImageKey: mask
         ])?.outputImage else { return nil }
         
-        // Crisp ring border around webcam bubble
-        let borderThickness: CGFloat = max(2.0, targetSide * 0.025)
+        // Glowing Loom ring border around webcam bubble
+        let ringRGB = config.webcamRingColor.rgb
+        let borderThickness: CGFloat = max(2.5, targetSide * 0.03)
         let borderRect = targetRect.insetBy(dx: -borderThickness, dy: -borderThickness)
         if let borderRing = makeRoundedColorRect(
             rect: borderRect,
             radius: radius + borderThickness,
-            color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.72)
+            color: CIColor(red: ringRGB.0, green: ringRGB.1, blue: ringRGB.2, alpha: 0.92)
         ) {
             return maskedCam.composited(over: borderRing)
         }
@@ -763,9 +783,9 @@ public enum CapStudioCompositionBuilder {
         
         var audioParams: [AVMutableAudioMixInputParameters] = []
         
-        // 2. System Audio Track (if captured inside screen.mov)
-        let sysAudioTracks = try await screenAsset.loadTracks(withMediaType: .audio)
-        if let srcSysAudio = sysAudioTracks.first,
+        // 2. Audio Tracks inside screen.mov (track 0 = System Audio; track 1 if present = baked Mic in Quick takes)
+        let screenAudioTracks = try await screenAsset.loadTracks(withMediaType: .audio)
+        if let srcSysAudio = screenAudioTracks.first,
            let compSysAudio = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: 2) {
             try? compSysAudio.insertTimeRange(trimRange, of: srcSysAudio, at: .zero)
             let p = AVMutableAudioMixInputParameters(track: compSysAudio)
@@ -773,7 +793,7 @@ public enum CapStudioCompositionBuilder {
             audioParams.append(p)
         }
         
-        // 3. Separate Microphone Audio Track (if recorded)
+        // 3. Microphone Track (either separate mic.m4a in Studio takes, or track 2 inside screen.mov in Quick takes)
         if let micURL = project.micAudioURL {
             let micAsset = AVURLAsset(url: micURL)
             if let micDur = try? await micAsset.load(.duration),
@@ -791,6 +811,13 @@ public enum CapStudioCompositionBuilder {
                     audioParams.append(p)
                 }
             }
+        } else if screenAudioTracks.count > 1,
+                  let compMicTrack = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: 3) {
+            let srcBakedMic = screenAudioTracks[1]
+            try? compMicTrack.insertTimeRange(trimRange, of: srcBakedMic, at: .zero)
+            let p = AVMutableAudioMixInputParameters(track: compMicTrack)
+            p.setVolume(Float(max(0.0, min(1.5, cfg.micAudioVolume))), at: .zero)
+            audioParams.append(p)
         }
         
         // 4. Separate Webcam PIP Track (if recorded)
